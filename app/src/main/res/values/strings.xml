@@ -2,6 +2,15 @@
 <resources>
     <string name="app_name">Finan+</string>
     <string name="widget_name">Saldo Finan+</string>
+    <!-- Atalhos ao segurar o ícone do app (ATALHOS.md): o curto aparece no menu; o longo, quando cabe -->
+    <string name="shortcut_expense_short">Despesa</string>
+    <string name="shortcut_expense_long">Nova despesa</string>
+    <string name="shortcut_income_short">Receita</string>
+    <string name="shortcut_income_long">Nova receita</string>
+    <string name="shortcut_transfer_short">Transferir</string>
+    <string name="shortcut_transfer_long">Transferência entre contas</string>
+    <string name="shortcut_bill_short">Ler boleto</string>
+    <string name="shortcut_bill_long">Ler boleto ou fatura</string>
     <string name="widget_description">Saldo atual, previsto no fim do mês e próximo vencimento</string>
 
     <!-- Lançamentos: reservas para meta no total do dia (o valor já vem formatado, ex.: "R$ 100,00") -->
@@ -127,12 +136,22 @@
     <string name="tx_today">Hoje</string>
     <string name="tx_description_hint">Descrição (opcional)</string>
     <string name="tx_description_suggestions">Descrições mais usadas</string>
+    <string name="tx_note_label">Anotações (opcional)</string>
+    <string name="tx_note_placeholder">Ex.: troca combinada com a loja até 20/12</string>
+    <string name="tx_note_count">%1$d de %2$d caracteres</string>
     <string name="tx_more">Mais opções</string>
     <string name="tx_less">Menos opções</string>
     <string name="tx_save_expense">Salvar despesa</string>
     <string name="tx_save_income">Salvar receita</string>
     <string name="tx_saved_expense">Despesa salva</string>
     <string name="tx_saved_income">Receita salva</string>
+    <string name="tx_saved_refund">Estorno salvo</string>
+    <string name="tx_save_refund">Salvar estorno</string>
+    <string name="tx_title_new_refund">Estorno no cartão</string>
+    <string name="tx_refund">Estorno no cartão</string>
+    <string name="tx_refund_hint">Valor devolvido na fatura (ex.: produto com defeito). Abate a fatura e o gasto da categoria.</string>
+    <string name="tx_refund_short">estorno</string>
+    <string name="refund_new">Lançar estorno neste cartão</string>
     <string name="tx_drawer_search">Buscar categoria</string>
     <string name="tx_drawer_search_clear">Limpar a busca</string>
     <string name="tx_drawer_recent">Usadas recentemente</string>

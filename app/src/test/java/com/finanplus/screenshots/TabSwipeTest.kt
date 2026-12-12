@@ -51,7 +51,8 @@ class TabSwipeTest {
     private fun selectedTab(): String = compose.onAllNodes(
         SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
     ).fetchSemanticsNodes().mapNotNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") }
-        .single { it in marker.keys }
+        // Ajustes saiu da barra (NAVEGACAO.md): deslizando além do Resumo, nenhuma aba da barra fica marcada
+        .singleOrNull { it in marker.keys } ?: "Ajustes"
 
     private fun assertInSync() {
         compose.waitForIdle()
@@ -75,6 +76,7 @@ class TabSwipeTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         DevicePrefs.get(app).askedNotifications = true
         DevicePrefs.get(app).welcomeSeen = true
+        DevicePrefs.get(app).update { it.copy(updateReminderDismissed = true) } // lembrete de atualizações (ATUALIZACOES.md) fora das capturas
         Repo.showForScreenshots(DemoData.state().copy(theme = ThemeId.LIGHT))
         ActivityScenario.launch(MainActivity::class.java).use {
             assertInSync()

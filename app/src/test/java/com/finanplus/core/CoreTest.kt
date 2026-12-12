@@ -179,11 +179,11 @@ class FinanceTest {
     @Test fun csvEscapesAndBlocksFormulas() {
         val s = AppState(cards = listOf(Card("c", "Nu", 1, 1, 2)), txs = listOf(Tx("a", Kind.EXPENSE, 1050, d("2026-10-01"), "=HYPERLINK(\"x\")", "Ca;sa \"1\"", true, "main", "c")))
         val csv = Csv.build(s)
-        assertTrue(csv.startsWith("\uFEFFdata;tipo;categoria;descricao;valor;situacao;conta;cartao"))
+        assertTrue(csv.startsWith("\uFEFFdata;tipo;categoria;descricao;valor;situacao;conta;cartao;anotacoes"))
         assertTrue(csv.contains("\"'=HYPERLINK(\"\"x\"\")\""))
         assertTrue(csv.contains("\"Ca;sa \"\"1\"\"\""))
         assertTrue(csv.contains("\"10,50\""))
-        assertTrue(csv.endsWith("\"Nu\""))
+        assertTrue(csv.endsWith("\"Nu\";\"\""))  // cartão e anotação vazia
     }
 }
 
@@ -246,6 +246,21 @@ class OpsTest {
         assertEquals(mapOf("Comida" to 30000L), s.limits)
         assertTrue(Ops.addCategory(s, Kind.EXPENSE, "comida").msg().contains("já existe"))
         assertTrue(Ops.checkDeleteCategory(s, Kind.EXPENSE, "Comida").msg().contains("recorrência"))
+    }
+    @Test fun reservedExpenseCategoryNamesAreBlockedWithMessage() {
+        // antes: salvava e a migração (TxForm.migrate) apagava logo depois, sem aviso
+        for (n in listOf("Empréstimo", "financiamento", "Cartão de crédito", "Cartão", "Limite especial", "cheque especial")) {
+            assertTrue(Ops.addCategory(base, Kind.EXPENSE, n) is Outcome.Err)
+        }
+        assertTrue(Ops.addCategory(base, Kind.EXPENSE, "Empréstimo").msg().contains("Dívidas"))
+        assertTrue(Ops.addCategory(base, Kind.EXPENSE, "Cartão").msg().contains("Pagar com"))
+        assertTrue(Ops.renameCategory(base, Kind.EXPENSE, "Lazer", "Financiamento").msg().contains("Dívidas"))
+        // receita não passa pela migração: continua livre
+        val s = base.ok(Ops.addCategory(base, Kind.INCOME, "Empréstimo"))
+        assertTrue("Empréstimo" in s.cats.income)
+        // nome comum continua salvando e sobrevive à migração
+        val s2 = base.ok(Ops.addCategory(base, Kind.EXPENSE, "Pets"))
+        assertTrue("Pets" in (TxForm.migrate(s2) ?: s2).cats.expense)
     }
     @Test fun accountInUseCannotBeDeleted() {
         var s = base.ok(Ops.saveAccount(base, null, "Banco 2", ""))

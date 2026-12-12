@@ -60,6 +60,8 @@ class RedesignVisualTest {
     private fun shot(name: String) { compose.waitForIdle(); captureScreenRoboImage(File(dir, "$name.png").path) }
     private fun has(text: String) = compose.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun tab(label: String) {
+        // Ajustes saiu da barra (NAVEGACAO.md): abre pela engrenagem no topo do Início
+        if (label == "Ajustes") { tab("Início"); compose.onNode(hasContentDescription("Ajustes")).performClick(); compose.waitForIdle(); return }
         compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
         compose.waitForIdle()
     }
@@ -91,6 +93,7 @@ class RedesignVisualTest {
     fun telasDoRedesign() {
         prefs.askedNotifications = true
         prefs.welcomeSeen = true
+        prefs.update { it.copy(updateReminderDismissed = true) } // lembrete de atualizações (ATUALIZACOES.md) fora das capturas
         for ((theme, name, glass) in listOf(Triple(ThemeId.GRUVBOX, "gruvbox", false), Triple(ThemeId.GRUVBOX_OLED, "gruvbox-oled-vidro", true))) {
             prefs.update { it.copy(glass = glass, accumulateBalance = true) }
             Repo.showForScreenshots(estado().copy(theme = theme))
@@ -128,6 +131,7 @@ class RedesignVisualTest {
     fun eSeEconomizarComPlanoQueNaoFecha() {
         prefs.askedNotifications = true
         prefs.welcomeSeen = true
+        prefs.update { it.copy(updateReminderDismissed = true) } // lembrete de atualizações (ATUALIZACOES.md) fora das capturas
         Repo.showForScreenshots(estado().copy(theme = ThemeId.GRUVBOX))
         ActivityScenario.launch(MainActivity::class.java).use {
             tab("Meu dinheiro")

@@ -152,8 +152,10 @@ object Backup {
         val txs = ArrayList<Tx>()
         for (x in rawTxs) {
             val o = obj(x); val kind = Kind.of(o?.get("kind")); val value = cents(o?.get("value")); val date = parseDate(o?.get("date"))
-            if (o == null || kind == null || value <= 0 || date == null) { d = d.copy(txs = d.txs + 1); continue }
+            if (o == null || kind == null || value == 0L || date == null) { d = d.copy(txs = d.txs + 1); continue }
             val cardId = if (kind == Kind.EXPENSE) cardOf(o["cardId"]) else ""
+            // valor negativo só existe como estorno no cartão (1.14.0, ESTORNOS.md): despesa num cartão que existe, sem parcela
+            if (value < 0 && (cardId.isEmpty() || o["parcel"] != null)) { d = d.copy(txs = d.txs + 1); continue }
             val cardPayment = if (kind == Kind.EXPENSE && cardId.isEmpty()) cardOf(o["cardPayment"]) else ""
             val paid = if (cardId.isNotEmpty()) true else o["paid"] != false
             // reserva para meta (1.7.0): nunca no cartão nem junto com pagamento de fatura; sempre realizada
@@ -174,6 +176,7 @@ object Backup {
                 recurringId = safeId(o["recurringId"]), groupId = safeId(o["groupId"]),
                 parcelN = if (okParcel) pN else 0, parcelTotal = if (okParcel) pTotal else 0,
                 scheduledDate = scheduledDate, goalId = goalId, transferId = transferId,
+                note = Tx.cleanNote(o["note"]),
             ))
         }
 
@@ -199,7 +202,9 @@ object Backup {
 
         val autoLock = intIn(r["autoLock"], 0, 30, 0).takeIf { it in AppState.AUTOLOCK_OPTIONS } ?: 0
         // transferência com um lado só ou lados que não combinam vira lançamento comum (Transfers.sanitize)
-        val state = AppState(Transfers.sanitize(txs), goals, accounts, cards, recurring, cats, limits, r["privacy"] == true, autoLock, ThemeId.of(r["theme"]), shared)
+        // recursos ocultos (RECURSOS.md): só ids conhecidos; backup sem o campo = tudo visível
+        val hiddenFeatures = Features.sanitize((r["hiddenFeatures"] as? List<*>).orEmpty().filterIsInstance<String>())
+        val state = AppState(Transfers.sanitize(txs), goals, accounts, cards, recurring, cats, limits, r["privacy"] == true, autoLock, ThemeId.of(r["theme"]), shared, hiddenFeatures)
         if (!state.hasSafeMoneyTotals()) throw BackupException("O total dos valores excede o limite seguro")
         val version = num(r["backupVersion"])?.takeIf { it >= 0 && it <= Int.MAX_VALUE.toDouble() }?.roundToInt()
         return Normalized(state, d, version)
@@ -263,6 +268,7 @@ object Backup {
                 if (t.scheduledDate != null) put("scheduledDate", t.scheduledDate.toString())
                 if (t.goalId.isNotEmpty()) put("goalId", t.goalId)
                 if (t.transferId.isNotEmpty()) put("transferId", t.transferId)
+                if (t.note.isNotEmpty()) put("note", t.note)
             }
         }
         m["goals"] = s.goals.map { linkedMapOf("id" to it.id, "name" to it.name, "target" to Money.toReaisJson(it.target), "saved" to Money.toReaisJson(it.saved), "deadline" to (it.deadline?.toString() ?: ""), "monthly" to Money.toReaisJson(it.monthly)) }
@@ -278,6 +284,7 @@ object Backup {
         m["privacy"] = s.privacy
         m["autoLock"] = s.autoLock
         m["theme"] = s.theme.json
+        if (s.hiddenFeatures.isNotEmpty()) m["hiddenFeatures"] = Features.sanitize(s.hiddenFeatures).toList()
         // só aparece quando há despesas compartilhadas (o Finan+ web ignora o campo)
         if (s.shared.isNotEmpty()) m["shared"] = s.shared.map { e ->
             linkedMapOf<String, Any?>(
