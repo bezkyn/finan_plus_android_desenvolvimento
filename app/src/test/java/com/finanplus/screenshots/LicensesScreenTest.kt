@@ -7,6 +7,7 @@ import android.app.Application
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
@@ -84,9 +85,11 @@ class LicensesScreenTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         DevicePrefs.get(app).askedNotifications = true
         DevicePrefs.get(app).welcomeSeen = true
+        DevicePrefs.get(app).update { it.copy(updateReminderDismissed = true) } // lembrete de atualizações (ATUALIZACOES.md) fora das capturas
         Repo.showForScreenshots(DemoData.state().copy(theme = ThemeId.LIGHT))
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.onNode(hasText("Ajustes") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+            // Ajustes saiu da barra (NAVEGACAO.md): abre pela engrenagem no topo do Início
+            compose.onNode(hasContentDescription("Ajustes")).performClick()
             compose.waitForIdle()
 
             open("Sobre")

@@ -10,6 +10,32 @@ This is the native Android version, written in **Kotlin + Jetpack Compose**: dat
 
 The app itself is in Brazilian Portuguese and uses the Brazilian real (R$). The detailed feature documents are in Portuguese.
 
+## What's new in 1.18.0
+
+- **Notes on transactions:** an *Anotações (opcional)* (notes) field on the expense and income screen, for multi-line remarks. The first line shows in the list, and search and CSV include notes. Works together with Finan+ web. See [ANOTACOES.md](ANOTACOES.md).
+- **Icon shortcuts:** long-press the Finan+ icon to jump straight to *Nova despesa* (new expense), *Nova receita* (new income), *Transferência entre contas* (transfer) or *Ler boleto ou fatura* (read a bill). See [ATALHOS.md](ATALHOS.md).
+- **Updates that don't get stuck:** the *Baixar* (Download) button in the new-version notice now uses Android's download manager, with progress in the notifications. When it finishes, tap the notification to install.
+- **Support Finan+:** in *Ajustes › Aplicativo › Sobre* (About), a low-key section to donate any amount via Pix. See [DOACAO.md](DOACAO.md).
+- **Network access updated:** the browser now gets Finan+ web 1.8.0.
+
+## What's new in 1.17.0
+
+- **Due-date alerts your way:** in *Ajustes › Notificações e widget*, choose what to be alerted about (bills, overdue bills, income, card bills), how early (on the day, or 1 to 7 days before) and on which days of the week. On other days, the app still alerts about anything due that same day. Details: [NOTIFICACOES.md](NOTIFICACOES.md).
+- **Cleaner look:** the dotted grid is gone from the background, and the *Sobre* (About) text is shorter.
+
+## What's new in 1.16.0
+
+- **Optional features:** in *Ajustes › Personalização › Recursos do app*, hide what you don't use (goals, limits, recurring entries, debts, cards, shared expenses, assistant, calendar, simulator and network access). Hiding only removes it from the screen: nothing is deleted and the numbers stay the same. Details: [RECURSOS.md](RECURSOS.md).
+- **Update check on GitHub:** an option in *Ajustes › Aplicativo › Atualizações*, off by default. When on, the app checks once a day for a new version and shows a notice on Início. Nothing is downloaded or installed on its own, and no data is sent. Details: [ATUALIZACOES.md](ATUALIZACOES.md).
+
+## What's new in 1.15.0
+
+- **Navigation with the + in the center:** the bottom bar now has Início, Lançamentos, the **+** in the center, Meu dinheiro and Resumo. Settings (Ajustes) moved to the gear at the top of Início. Tap the + for the add menu (now with card refund and bill reading); hold it to start a new expense right away. Scrolling a list down collapses the bar; scrolling up brings it back. Details: [NAVEGACAO.md](NAVEGACAO.md).
+
+## What's new in 1.14.0
+
+- **Credit card refunds:** record an amount refunded on the card bill (e.g. a defective product) with the "Lançar estorno neste cartão" button in the card details, or the "Estorno no cartão" switch in a new expense. The refund lowers the bill, frees up the limit and lowers the spending of its category, without changing account balances. Details: [ESTORNOS.md](ESTORNOS.md).
+
 ## What's new in 1.13.0
 
 - **Transfer between accounts:** a new "Transferir entre contas" option in the + button and in My money › Accounts and cards. The amount leaves one account and enters the other on the same day, without counting as income or expense (it stays out of the Summary, limits, reports and the assistant). The list shows both sides in a neutral color; editing or deleting one side changes both. Backup, CSV and network access keep the transfer. Details: [TRANSFERENCIAS.md](TRANSFERENCIAS.md).

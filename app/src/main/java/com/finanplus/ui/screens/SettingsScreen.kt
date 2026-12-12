@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -173,6 +174,9 @@ fun SettingsScreen(s: AppState, dev: DeviceSettings, activity: MainActivity) {
 
     // cada item abre a sua tela (o padrão "card de navegação"); Voltar ou "‹ Ajustes" retornam à lista
     val page = rememberSaveable { mutableStateOf<String?>(null) }
+    // outra tela pediu para abrir uma página de Ajustes (ex.: "Escolher o que aparece" em Meu dinheiro)
+    val requested by SettingsOpen.page.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(requested) { requested?.let { page.value = it; SettingsOpen.page.value = null } }
     androidx.activity.compose.BackHandler(enabled = page.value != null) { page.value = null }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.runtime.LaunchedEffect(page.value) { listState.scrollToItem(0) }
@@ -218,11 +222,17 @@ fun SettingsScreen(s: AppState, dev: DeviceSettings, activity: MainActivity) {
                 }
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) Text("Material You usa as cores do papel de parede a partir do Android 12.", style = MaterialTheme.typography.bodySmall, color = p.muted)
             }
-            Collapsible("Notificações e widget", if (dev.notifications && Reminders.canNotify(ctx)) "Avisos de vencimento ligados" else "Avisos de vencimento desligados") {
-                SwitchRow("Avisar vencimentos", "Contas a pagar, valores a receber e faturas, por volta das 9h", dev.notifications && Reminders.canNotify(ctx)) { v ->
+            // recursos opcionais (RECURSOS.md): o que aparece no app
+            Collapsible(FEATURES_PAGE, if (s.hiddenFeatures.isEmpty()) "Tudo visível" else com.finanplus.core.Words.count(com.finanplus.core.Features.hidden(s).size, "recurso oculto", "recursos ocultos")) {
+                FeaturesSettings(s)
+            }
+            val notifOn = dev.notifications && Reminders.canNotify(ctx)
+            Collapsible("Notificações e widget", if (notifOn) "Avisos: " + com.finanplus.core.NotifyRules.daysLabel(dev.notify.weekdays).replaceFirstChar { it.lowercase() } + " · " + com.finanplus.core.NotifyRules.daysBeforeLabel(dev.notify.daysBefore).replaceFirstChar { it.lowercase() } else "Avisos de vencimento desligados") {
+                SwitchRow("Avisar vencimentos", "Por volta das 9h, só quando houver algo para avisar", notifOn) { v ->
                     if (v && Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(ctx)) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else prefs.update { it.copy(notifications = v) }
                 }
+                if (notifOn) NotifySettings(dev.notify) { f -> prefs.update { it.copy(notify = f(it.notify)) } }
                 SwitchRow("Mostrar valores no widget", "Desligado, o widget mostra “R$ ••••”", dev.widgetValues) { v ->
                     prefs.update { it.copy(widgetValues = v) }
                     scope.launch { com.finanplus.widget.BalanceWidget.refresh(ctx) }
@@ -239,8 +249,8 @@ fun SettingsScreen(s: AppState, dev: DeviceSettings, activity: MainActivity) {
                     dev.accumulateBalance,
                 ) { v -> prefs.update { it.copy(accumulateBalance = v) } }
             }
-            Collapsible("Assistente", "${listOf(dev.assistCategory, dev.assistTips, dev.assistAsk).count { it }} de 3 funções ligadas") { AssistantSettings(s, dev) }
-            Collapsible("Recorrências", if (s.recurring.isEmpty()) "Nenhuma recorrência cadastrada" else (if (s.recurring.size == 1) "1 recorrência cadastrada" else "${s.recurring.size} recorrências cadastradas")) {
+            if (com.finanplus.core.Features.visible(s, com.finanplus.core.Feature.ASSISTANT)) Collapsible("Assistente", "${listOf(dev.assistCategory, dev.assistTips, dev.assistAsk).count { it }} de 3 funções ligadas") { AssistantSettings(s, dev) }
+            if (com.finanplus.core.Features.visible(s, com.finanplus.core.Feature.RECURRING)) Collapsible("Recorrências", if (s.recurring.isEmpty()) "Nenhuma recorrência cadastrada" else (if (s.recurring.size == 1) "1 recorrência cadastrada" else "${s.recurring.size} recorrências cadastradas")) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Pill("Nova", icon = com.finanplus.ui.components.Ico.ADD) { nav.open(Sheet.RecurringEdit()) } }
                 if (s.recurring.isEmpty()) Text("Você também pode marcar “Repetir mensalmente” ao criar um lançamento.", style = MaterialTheme.typography.bodySmall, color = p.muted)
                 s.recurring.forEach { r ->
@@ -339,7 +349,8 @@ fun SettingsScreen(s: AppState, dev: DeviceSettings, activity: MainActivity) {
                 )
             }
             val lan by com.finanplus.lan.Lan.ui.collectAsState()
-            Collapsible("Acesso pela rede", if (lan.running) "Ligado · " + (if (lan.devices.size == 1) "1 aparelho conectado" else "${lan.devices.size} aparelhos conectados") else "Lançar e exportar pelo navegador de outro aparelho") {
+            // oculto, mas ligado: continua aqui para poder desligar
+            if (com.finanplus.core.Features.visible(s, com.finanplus.core.Feature.LAN) || lan.running) Collapsible("Acesso pela rede", if (lan.running) "Ligado · " + (if (lan.devices.size == 1) "1 aparelho conectado" else "${lan.devices.size} aparelhos conectados") else "Lançar e exportar pelo navegador de outro aparelho") {
                 com.finanplus.lan.LanSettings(lan)
             }
             val auto by com.finanplus.data.AutoBackup.state.collectAsState()
@@ -369,14 +380,49 @@ fun SettingsScreen(s: AppState, dev: DeviceSettings, activity: MainActivity) {
         } }
 
         item { SettingsGroup("Aplicativo") {
-            Collapsible("Sobre", first = true, summary = "Conheça o Finan+ · versão ${BuildConfig.VERSION_NAME}") {
+            Collapsible("Atualizações", first = true, summary = if (dev.updateCheck) "Busca no GitHub ligada" else "Busca no GitHub desligada") {
+                UpdateSettings()
+            }
+            Collapsible("Sobre", summary = "Conheça o Finan+ · versão ${BuildConfig.VERSION_NAME}") {
                 Pill("Ver apresentação", Modifier.fillMaxWidth().padding(bottom = 8.dp), icon = com.finanplus.ui.components.Ico.ASSIST) { Welcome.reopen.value = true }
                 AboutText()
+                DonationSection()
             }
         } }
 
     }
     }
+}
+
+/** Escolhas do aviso de vencimentos (NOTIFICACOES.md): o que avisar, com quanta antecedência e em que dias. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun NotifySettings(o: com.finanplus.core.NotifyOptions, set: ((com.finanplus.core.NotifyOptions) -> com.finanplus.core.NotifyOptions) -> Unit) {
+    val p = Fin.c
+    val rules = com.finanplus.core.NotifyRules
+    Text("Avisar sobre", Modifier.padding(top = 14.dp, bottom = 2.dp, start = 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = p.muted, fontWeight = FontWeight.SemiBold)
+    SwitchRow("Contas a pagar", "Despesas pendentes que vencem em breve", o.bills) { v -> set { it.copy(bills = v) } }
+    SwitchRow("Contas atrasadas", "Despesas vencidas que ainda não foram pagas", o.overdue) { v -> set { it.copy(overdue = v) } }
+    SwitchRow("Valores a receber", "Receitas previstas para o dia", o.income) { v -> set { it.copy(income = v) } }
+    SwitchRow("Faturas do cartão", "Faturas fechadas com valor a pagar", o.invoices) { v -> set { it.copy(invoices = v) } }
+    SelectField(
+        "Avisar com antecedência",
+        com.finanplus.core.NotifyOptions.DAYS_BEFORE_OPTIONS.map { it to rules.daysBeforeLabel(it) },
+        o.daysBefore, { v -> set { it.copy(daysBefore = v) } }, Modifier.padding(top = 10.dp),
+    )
+    Text("Dias da semana", Modifier.padding(top = 14.dp, bottom = 2.dp, start = 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = p.muted, fontWeight = FontWeight.SemiBold)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (d in 1..7) {
+            val on = d in o.weekdays
+            FormChip(rules.dayShort(d), on, null) { set { it.copy(weekdays = if (on) it.weekdays - d else it.weekdays + d) } }
+        }
+    }
+    Text(rules.daysLabel(o.weekdays), style = MaterialTheme.typography.bodySmall, color = p.muted, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
+    if (o.weekdays != com.finanplus.core.NotifyOptions.ALL_DAYS) SwitchRow(
+        "Nos outros dias, avisar o que vence hoje",
+        "Fora dos dias escolhidos, o aviso sai só se alguma conta, fatura ou receita vencer no próprio dia",
+        o.dueTodayAnyDay,
+    ) { v -> set { it.copy(dueTodayAnyDay = v) } }
 }
 
 /** Cabeçalho de grupo que facilita localizar preferências sem aumentar o número de telas. */
@@ -434,6 +480,8 @@ private fun Collapsible(title: String, summary: String, first: Boolean = false, 
         "Recorrências" -> com.finanplus.ui.components.Ico.REPEAT
         "Acesso pela rede" -> com.finanplus.ui.components.Ico.WIFI
         "Dados e backup" -> com.finanplus.ui.components.Ico.DATABASE
+        FEATURES_PAGE -> com.finanplus.ui.components.Ico.TUNE
+        "Atualizações" -> com.finanplus.ui.components.Ico.DOWN
         else -> com.finanplus.ui.components.Ico.INFO
     }
     when (page.value) {
@@ -466,18 +514,15 @@ private fun Collapsible(title: String, summary: String, first: Boolean = false, 
 private fun AboutText() {
     val p = Fin.c
     val paras = listOf(
-        "Finan+ é um aplicativo para gerenciamento financeiro pessoal, desenvolvido com foco em simplicidade, privacidade, leveza e funcionamento offline.",
-        "O aplicativo permite organizar receitas, despesas, contas, cartões, categorias, limites mensais, metas e lançamentos recorrentes, além de acompanhar saldos e relatórios financeiros.",
-        "Esta versão é nativa para Android, construída com Kotlin e Jetpack Compose. Os dados ficam no aparelho, criptografados com AES-256 e chave no Android Keystore, sem conta, cadastro ou servidor externo. O acesso pela rede é opcional, fica desligado até você ligar e funciona só na sua rede local.",
-        "Inclui widget de saldo na tela inicial, avisos de vencimento, desbloqueio por PIN ou biometria e backup em JSON compatível com o Finan+ web.",
-        "O assistente (sugestão de categoria, resumo do mês, dicas de economia e perguntas rápidas) funciona inteiro no aparelho, sem internet e sem modelo de IA externo: são regras e um classificador simples, com código aberto e explicação em cada resposta.",
-        "A interface combina conceitos do Material 3 com elementos visuais inspirados em Liquid Glass, com os temas Claro, Gruvbox, OLED Cinza, Gruvbox OLED, Tokyo Night e Nord, ou o do sistema.",
+        "Finan+ organiza suas finanças pessoais de forma simples e leve: receitas, despesas, contas, cartões, metas, limites e lançamentos recorrentes, com saldos e relatórios.",
+        "Funciona sem internet, sem conta e sem cadastro. Os dados ficam só no aparelho, criptografados (AES-256, com chave no Android Keystore). O acesso pela rede é opcional e funciona apenas na sua rede local.",
+        "O assistente também roda no aparelho, com regras simples e código aberto, sem IA externa.",
     )
     paras.forEach { Text(it, color = p.muted, modifier = Modifier.padding(bottom = 12.dp)) }
-    Text("Privacidade em primeiro lugar: seus dados financeiros permanecem no seu dispositivo.", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 14.dp))
+    Text("Seus dados financeiros ficam no seu celular.", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 14.dp))
     Text("Desenvolvimento", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Finan+ é um projeto independente desenvolvido de forma colaborativa com auxílio de inteligência artificial. A concepção, as decisões de produto, os testes e o direcionamento da experiência são realizados por Juscelino Be, autor e idealizador do projeto, enquanto a inteligência artificial auxilia na implementação, revisão e evolução do código.",
+        "Projeto independente de Juscelino Be, que concebe, decide e testa o app. A inteligência artificial ajuda a escrever e revisar o código.",
         color = p.muted, modifier = Modifier.padding(vertical = 8.dp),
     )
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.accent2).padding(17.dp)) {

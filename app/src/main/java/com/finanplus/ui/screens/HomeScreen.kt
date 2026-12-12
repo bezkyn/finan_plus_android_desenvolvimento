@@ -137,6 +137,13 @@ fun HomeScreen(s: AppState, listState: LazyListState = rememberLazyListState()) 
                     Spacer(Modifier.width(5.dp))
                     Text(if (hide) "Mostrar valores" else "Ocultar valores", color = if (hide) p.green else p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
+                // Ajustes saiu da barra inferior (NAVEGACAO.md): fica aqui, no topo do Início
+                Box(
+                    Modifier.padding(start = 8.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(p.accent2)
+                        .clickable(role = Role.Button) { nav.tab = com.finanplus.ui.Tab.PREFS }
+                        .semantics { contentDescription = "Ajustes" },
+                    contentAlignment = Alignment.Center,
+                ) { AppIcon(Ico.SETTINGS, p.accent, size = 20.dp) }
             }
         }
         // saldo atual e previsto num cartão só; a conta do previsto fica no botão "info"
@@ -230,6 +237,8 @@ fun HomeScreen(s: AppState, listState: LazyListState = rememberLazyListState()) 
         }
         // assistente logo abaixo: um aviso principal que cruza as informações (pode ser desligado em Ajustes)
         item { HomeAssistantCard(s) }
+        // versão nova no GitHub, ou (uma vez) o lembrete de que dá para ligar a busca (ATUALIZACOES.md)
+        item { HomeUpdateCards() }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.home_upcoming), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })

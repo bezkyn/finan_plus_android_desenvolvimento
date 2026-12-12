@@ -34,6 +34,10 @@ data class TxDraft(
     val reps: Int = 1,
     val repsMode: RepsMode = RepsMode.TOTAL,
     val recurring: Boolean = false,
+    /** estorno no cartão (ESTORNOS.md): só despesa no cartão, sem parcelas nem repetição; gravado com valor negativo */
+    val refund: Boolean = false,
+    /** anotação livre (ANOTACOES.md); null = não mexer na anotação que o lançamento já tem */
+    val note: String? = null,
 )
 
 /** Data efetiva se realizado; data prevista se pendente. */
@@ -60,6 +64,10 @@ object Ops {
         if (value == null || value <= 0) return err("Informe um valor maior que zero. Ex.: 59,90", "Valor inválido")
         val date = d.date ?: return err("Informe uma data válida.", "Data inválida")
         if (card && s.card(d.cardId) == null) return err("Cadastre um cartão em Meu dinheiro antes de lançar no cartão.", "Sem cartão")
+        if (d.refund && !card) return err("O estorno é um valor devolvido na fatura: escolha o cartão em \"Pagar com\".", "Estorno no cartão")
+        if (d.refund && (d.reps > 1 || d.recurring)) return err("Estorno não tem parcelas nem repetição. Lance cada estorno no dia em que ele apareceu na fatura.", "Estorno no cartão")
+        // estorno: valor negativo na fatura (abate as compras do cartão e o gasto da categoria)
+        val signed = if (d.refund) -value else value
         val accountId = if (s.account(d.accountId) != null) d.accountId else s.accounts[0].id
         val category = d.category.ifBlank { s.cats.of(d.kind)[0] }
         // Descrição é opcional no formulário rápido; usar a categoria como rótulo preserva a legibilidade da lista.
@@ -72,11 +80,11 @@ object Ops {
             if (t.isGoal) return err("Este lançamento é de uma meta. Para mudar o valor, guarde ou retire pela meta; ou exclua o lançamento.", "Lançamento de meta")
             if (t.isTransfer) return err("Este lançamento é uma transferência entre contas. Edite pela própria transferência.", "Transferência")
             val upd = if (t.cardPayment.isNotEmpty()) {
-                t.copy(desc = desc, value = value, category = category, date = date, accountId = accountId, paid = true)
+                t.copy(desc = desc, value = value, category = category, date = date, accountId = accountId, paid = true, note = d.note?.let(Tx::cleanNote) ?: t.note)
             } else {
                 val (entryDate, scheduledDate) = transactionDates(t, date, paid, card, today)
-                t.copy(kind = d.kind, desc = desc, value = value, category = category, date = entryDate, paid = paid,
-                    accountId = accountId, cardId = cardId, scheduledDate = scheduledDate)
+                t.copy(kind = d.kind, desc = desc, value = signed, category = category, date = entryDate, paid = paid,
+                    accountId = accountId, cardId = cardId, scheduledDate = scheduledDate, note = d.note?.let(Tx::cleanNote) ?: t.note)
             }
             return ok(s.copy(txs = s.txs.map { if (it.id == editId) upd else it }))
         }
@@ -84,7 +92,7 @@ object Ops {
         val n = d.reps.coerceIn(1, 60)
         if (n > 1 && d.recurring) return err("Escolha parcelas ou repetição mensal, não os dois.", "Revise o lançamento")
         val (entryDate, scheduledDate) = transactionDates(null, date, paid, card, today)
-        val base = Tx(Ids.new(), d.kind, value, entryDate, desc, category, paid, accountId, cardId, scheduledDate = scheduledDate)
+        val base = Tx(Ids.new(), d.kind, signed, entryDate, desc, category, paid, accountId, cardId, scheduledDate = scheduledDate, note = Tx.cleanNote(d.note))
         val added = if (n > 1) {
             val values = if (d.repsMode == RepsMode.EACH) List(n) { value } else Finance.splitInstallments(value, n)
             if (values.any { it <= 0 }) return err("O valor é pequeno demais para tantas parcelas.", "Valor inválido")
@@ -331,9 +339,23 @@ object Ops {
     fun deleteLimit(s: AppState, category: String) = s.copy(limits = s.limits - category)
 
     // ---------------- categorias ----------------
+    /**
+     * Nomes que a migração de categorias (TxForm.migrate) tiraria da lista de despesas logo depois de salvar:
+     * a categoria "sumia" sem aviso. Agora o app explica na hora. null = nome permitido.
+     */
+    fun reservedCategoryName(kind: Kind, name: String): Outcome.Err? {
+        if (kind != Kind.EXPENSE) return null
+        if (Debts.isDebtCategory(name) && !sameName(name.trim(), Debts.CATEGORY))
+            return Outcome.Err("Nome reservado", "Use a categoria ${Debts.CATEGORY} para empréstimos e financiamentos.")
+        if (TxForm.isPaymentLike(name))
+            return Outcome.Err("Nome reservado", "Cartão e limite especial agora são formas de pagamento. Escolha o cartão em “Pagar com” na hora do lançamento.")
+        return null
+    }
+
     fun addCategory(s: AppState, kind: Kind, name: String): Outcome {
         val n = name.trim().take(40)
         if (n.isEmpty()) return err("Digite o nome da categoria.", "Nome vazio")
+        reservedCategoryName(kind, n)?.let { return it }
         if (s.cats.of(kind).any { sameName(it, n) }) return err("Essa categoria já existe.", "Categoria duplicada")
         return ok(s, s.copy(cats = s.cats.with(kind, s.cats.of(kind) + n)))
     }
@@ -342,6 +364,7 @@ object Ops {
         val n = name.trim().take(40)
         if (n.isEmpty()) return err("Informe um nome.", "Nome vazio")
         if (n == old) return ok(s)
+        reservedCategoryName(kind, n)?.let { return it }
         if (s.cats.of(kind).any { it != old && sameName(it, n) }) return err("Essa categoria já existe.", "Categoria duplicada")
         val limits = if (kind == Kind.EXPENSE && old in s.limits) LinkedHashMap(s.limits).apply { put(n, remove(old)!!) } else s.limits
         return ok(s.copy(
